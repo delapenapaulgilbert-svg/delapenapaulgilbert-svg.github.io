@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>📊 Financial Dashboard</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --soft-orange: #E2A16F;
+      --bg: #FFF0DD;
+      --neutral: #D1D3D4;
+      --teal: #86B0BD;
+      --dark: #6B0BBD;
+    }
+    body { background:var(--bg); font-family: Inter, Arial, sans-serif; margin:18px; color:#222; }
+    header { margin-bottom:10px; }
+    h1 { margin:0; color:var(--dark); font-size:22px; }
+
+    .kpi-grid { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+    .kpi { background:#fff; border-radius:10px; padding:10px 14px; box-shadow:0 6px 18px rgba(0,0,0,0.06); min-width:190px; flex:1; }
+    .kpi h4 { margin:0; color:var(--soft-orange); font-size:13px; }
+    .kpi .big { font-size:18px; font-weight:700; margin-top:6px; }
+
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap:14px; align-items:start; }
+    @media (max-width:960px) { .row { grid-template-columns: 1fr; } }
+
+    .card { background:#fff; border-radius:10px; padding:12px; box-shadow:0 6px 18px rgba(0,0,0,0.06); }
+    .chart-box { height:220px; }
+    .chart-box.line { height:260px; }
+
+    .note { font-size:13px; color:#444; margin-top:8px; }
+    table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
+    th,td { padding:8px; border:1px solid #eee; text-align:center; }
+    th { background:var(--neutral); font-weight:700; }
+    .over { color:#b00020; font-weight:700; }
+    .under { color:#2e7d32; font-weight:700; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📊 Financial Dashboard</h1>
+  </header>
+
+  <section class="kpi-grid" id="kpis"></section>
+
+  <div class="row">
+    <div class="card">
+      <h3 style="margin-top:0;margin-bottom:8px;color:var(--soft-orange)">2023 Performance (Budget vs Actual)</h3>
+      <div class="chart-box"><canvas id="bar2023"></canvas></div>
+      <div class="note">Takeaway: Marketing overspent the most in 2023 (+13.6%). HR underspent and controlled costs best.</div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;margin-bottom:8px;color:var(--soft-orange)">2024 Quarterly Performance vs Budget (All Departments)</h3>
+      <div class="chart-box line"><canvas id="line2024"></canvas></div>
+      <div class="note">Takeaway: Company totals shown in bold/dashed lines. Marketing trending +11% overspend.</div>
+    </div>
+  </div>
+
+  <div style="margin-top:14px" class="card">
+    <h3 style="color:var(--soft-orange)">2024 Department KPI Table</h3>
+    <table id="kpiTable"></table>
+  </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+
+  // --- Data ---
+  const data = {
+    "data2023":[
+      {"department":"Marketing","budget":1100,"actual":1250,"variance":150,"variancePct":0.136},
+      {"department":"Sales","budget":1800,"actual":1920,"variance":120,"variancePct":0.067},
+      {"department":"HR","budget":600,"actual":580,"variance":-20,"variancePct":-0.033},
+      {"department":"IT","budget":1200,"actual":1280,"variance":80,"variancePct":0.067},
+      {"department":"Finance","budget":700,"actual":690,"variance":-10,"variancePct":-0.014},
+      {"department":"Operations","budget":2200,"actual":2400,"variance":200,"variancePct":0.091},
+      {"department":"Customer Service","budget":850,"actual":890,"variance":40,"variancePct":0.047}
+    ],
+    "data2024":[
+      {"department":"Marketing","budget":1300,"Q1":340,"Q2":360,"Q3":375,"Q4Forecast":370,"YTD":1075,"forecast":1445,"variance":145,"variancePct":0.112},
+      {"department":"Sales","budget":2000,"Q1":480,"Q2":500,"Q3":530,"Q4Forecast":520,"YTD":1510,"forecast":2030,"variance":30,"variancePct":0.015},
+      {"department":"HR","budget":620,"Q1":150,"Q2":160,"Q3":155,"Q4Forecast":165,"YTD":465,"forecast":630,"variance":10,"variancePct":0.016},
+      {"department":"IT","budget":1350,"Q1":330,"Q2":340,"Q3":350,"Q4Forecast":360,"YTD":1020,"forecast":1380,"variance":30,"variancePct":0.022},
+      {"department":"Finance","budget":720,"Q1":180,"Q2":190,"Q3":185,"Q4Forecast":200,"YTD":555,"forecast":755,"variance":35,"variancePct":0.049},
+      {"department":"Operations","budget":2500,"Q1":620,"Q2":630,"Q3":640,"Q4Forecast":650,"YTD":1890,"forecast":2540,"variance":40,"variancePct":0.016},
+      {"department":"Customer Service","budget":950,"Q1":230,"Q2":240,"Q3":235,"Q4Forecast":245,"YTD":705,"forecast":950,"variance":0,"variancePct":0}
+    ],
+    "companyTotals":[
+      {"quarter":"Q1","companyActualForecast":2380,"companyBudget":2360},
+      {"quarter":"Q2","companyActualForecast":2420,"companyBudget":2380},
+      {"quarter":"Q3","companyActualForecast":2470,"companyBudget":2410},
+      {"quarter":"Q4 Forecast","companyActualForecast":2545,"companyBudget":2290}
+    ]
+  };
+
+  // --- KPI cards ---
+  const kpiDiv = document.getElementById('kpis');
+  const overspender = data.data2023.reduce((a,b)=> b.variancePct > a.variancePct ? b : a);
+  const bestControl = data.data2023.reduce((a,b)=> b.variancePct < a.variancePct ? b : a);
+  const risk2024 = data.data2024.reduce((a,b)=> b.variancePct > a.variancePct ? b : a);
+  const total2023 = data.data2023.reduce((s,d)=> s + d.variance, 0);
+  const total2024 = data.data2024.reduce((s,d)=> s + d.variance, 0);
+
+  const items = [
+    {title:"Top Overspender (2023)", value:`${overspender.department} (${(overspender.variancePct*100).toFixed(1)}%)`},
+    {title:"Best Cost Control (2023)", value:`${bestControl.department} (${(bestControl.variancePct*100).toFixed(1)}%)`},
+    {title:"2024 Risk Hotspot", value:`${risk2024.department} (${(risk2024.variancePct*100).toFixed(1)}%)`},
+    {title:"Total Variance (2023)", value: total2023},
+    {title:"Total Variance (2024 forecast)", value: total2024}
+  ];
+  items.forEach(it=>{
+    const card = document.createElement('div');
+    card.className = 'kpi';
+    card.innerHTML = `<h4>${it.title}</h4><div class="big">${it.value}</div>`;
+    kpiDiv.appendChild(card);
+  });
+
+  // --- 2023 Bar Chart ---
+  new Chart(document.getElementById('bar2023').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: data.data2023.map(d=>d.department),
+      datasets: [
+        { label:'Budget', data: data.data2023.map(d=>d.budget), backgroundColor: '#E2A16F' },
+        { label:'Actual', data: data.data2023.map(d=>d.actual), backgroundColor: '#86B0BD' }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      scales: { y:{beginAtZero:true, grid:{color:'#eee'}}, x:{grid:{display:false}} } }
+  });
+
+  // --- 2024 Line Chart (all departments + gridlines + point markers) ---
+  const quarterLabels = data.companyTotals.map(q => q.quarter);
+  const qKeys = quarterLabels.map(l => l.replace(/\s+/g,''));
+  const colors = ['#E2A16F','#6B0BBD','#86B0BD','#D1D3D4','#FF6F61','#B56576','#457B9D'];
+
+  const deptDatasets = data.data2024.map((dept,i) => ({
+    label: dept.department,
+    data: qKeys.map(k => dept[k] || dept[k.replace("Forecast","Forecast")]),
+    borderColor: colors[i%colors.length],
+    backgroundColor: colors[i%colors.length],
+    borderWidth: 2,
+    pointRadius: 4,
+    pointBackgroundColor: colors[i%colors.length],
+    tension: 0.25,
+    fill: false
+  }));
+
+  const companyBudget = {
+    label: 'Company Budget',
+    data: data.companyTotals.map(c=>c.companyBudget),
+    borderColor:'#333', borderDash:[5,5],
+    borderWidth:2, pointRadius:4, fill:false
+  };
+  const companyActual = {
+    label: 'Company Actual/Forecast',
+    data: data.companyTotals.map(c=>c.companyActualForecast),
+    borderColor:'#6B0BBD',
+    borderWidth:3, pointRadius:4, fill:false
+  };
+
+  new Chart(document.getElementById('line2024').getContext('2d'), {
+    type: 'line',
+    data: { labels: quarterLabels, datasets: deptDatasets.concat([companyBudget, companyActual]) },
+    options: { responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{position:'top', labels:{boxWidth:12}} },
+      scales:{ y:{beginAtZero:true, grid:{color:'#eee'}}, x:{grid:{color:'#eee'}} } }
+  });
+
+  // --- KPI Table ---
+  const table = document.getElementById('kpiTable');
+  let html = `<tr><th>Department</th><th>2024 Budget</th><th>Forecast</th><th>Variance</th><th>% Variance</th></tr>`;
+  data.data2024.forEach(r=>{
+    const cls = r.variance > 0 ? 'over' : (r.variance < 0 ? 'under' : '');
+    html += `<tr>
+      <td>${r.department}</td>
+      <td>${r.budget}</td>
+      <td>${r.forecast}</td>
+      <td class="${cls}">${r.variance}</td>
+      <td class="${cls}">${(r.variancePct*100).toFixed(1)}%</td>
+    </tr>`;
+  });
+  table.innerHTML = html;
+});
+</script>
+</body>
+</html>
